@@ -1,19 +1,84 @@
 import type { NextPage } from 'next'
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { IoChevronDown, IoChevronUp } from 'react-icons/io5';
+import { Fragment, useState, useEffect } from 'react';
 import Layout from '../components/Layout';
 import Section from '../components/Section';
+import WordOfTheDay from '../components/WordOfTheDay';
 import { links, email } from '../components/Contacts';
 import Image from 'next/image';
+
+const projects = [
+  {
+    name: 'hanziglance',
+    href: 'https://apps.apple.com/us/app/hanzi-glance/id6787355453',
+    icon: '/hanziglance-icon.png',
+    description: 'ios app that puts chinese on your lock screen, and my own personal chinese study app. hsk-level widgets, graded stories, a 120,000-word offline dictionary, and flashcards.',
+    extra: <WordOfTheDay />,
+  },
+];
+
+// Cycled after the timezone fact. Keep them true and lowercase (caps only on purpose). Any length works:
+// the space under the greeting is sized to the longest one
+const funFactPrefix = 'fun fact: ';
+const funFacts = [
+  'the themes are fujifilm film simulations. try the camera up top.',
+  'i almost put hsk 4 down there. i rounded down.',
+  "i've been at meta since 2022.",
+  'that photo up there is from 2020.',
+  "i've been dancing since 2024 but unfortunately, every class looks like my first.",
+  "i've played prot warrior since 2008. i was literally 8 years old then btw.",
+  'i listened to RUDE! by hearts2hearts 103 times in 2026.',
+  "i am an intj. i place no faith in mbti. unfortunately, i was told intj's do this all the time. ugh.",
+  "i bought a ddj-flx4 after trying it once. as of writing, it's gathering dust.",
+  "the best christmas song is santa tell me by ariana grande. do not dm me about this, you're likely wrong.",
+];
+const lastFunFact = "i didn't write THAT many facts, what could you possibly still be on my site for?";
+
+// Wall-clock time in a timezone (local if omitted), expressed as a UTC timestamp so two zones can be subtracted.
+// Uses formatToParts instead of parsing toLocaleString() output, which some browsers can't parse back reliably
+const wallClock = (date: Date, timeZone?: string) => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+    })
+      .formatToParts(date)
+      .map(({ type, value }) => [type, Number(value)]),
+  );
+  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+};
+
+const chineseGreetings: Record<string, string> = {
+  morning: '早上好',
+  afternoon: '下午好',
+  evening: '晚上好',
+};
+
+const currently = [
+  { label: 'learning', value: 'programming w ai. mandarin (hsk 3). dancing. fujifilm colors. poker.' },
+  { label: 'listening', value: 'c-rnb. k-rnb. k-pop. edm.' },
+  { label: 'playing', value: 'gta6. wow forever. valorant. league of legends (#blgwin). wuwa.' },
+];
+
+// Blinking terminal cursor that follows whichever line is being typed
+const Cursor = () => (
+  <span
+    aria-hidden
+    className='ml-1 inline-block h-[1em] w-[0.5em] translate-y-[0.15em] bg-accent animate-blink motion-reduce:animate-none'
+  />
+);
 
 const Home: NextPage = () => {
   const [hoveredLink, setHoveredLink] = useState<string | null>(null);
   const [greetingTime, setGreetingTime] = useState('');
   const [timeMessage, setTimeMessage] = useState('');
-  const [displayedGreeting, setDisplayedGreeting] = useState('good ');
+  const [displayedGreeting, setDisplayedGreeting] = useState('');
+  const [greetingDone, setGreetingDone] = useState(false);
   const [displayedTimeMessage, setDisplayedTimeMessage] = useState('');
-  const [expandedProject, setExpandedProject] = useState<string | null>(null);
 
   useEffect(() => {
     const updateGreeting = () => {
@@ -32,23 +97,18 @@ const Home: NextPage = () => {
         timeOfDay = 'evening'; // late night/early morning
       }
 
-      // Get NYC time
-      const nycTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-      const nycHour = nycTime.getHours();
-
-      // Calculate time difference
-      const localOffset = -now.getTimezoneOffset() / 60;
-      const nycOffset = nycTime.getTimezoneOffset() === 240 ? -4 : -5; // EDT vs EST
-      const diff = Math.abs(localOffset - nycOffset);
+      // Compare NYC wall-clock time to local wall-clock time (handles DST and midnight)
+      const diff = Math.round((wallClock(now, 'America/New_York') - wallClock(now)) / 1800000) / 2; // nearest half hour, + means nyc is ahead
+      const hours = Math.abs(diff);
 
       // Create time message
       let message = '';
       if (diff === 0) {
         message = "we're in the same timezone!";
       } else {
-        const laterOrEarlier = nycHour > hour ? 'later' : 'earlier';
-        const aheadOrBehind = nycHour > hour ? 'ahead' : 'behind';
-        message = `it's even ${laterOrEarlier} in nyc though, i'm ${diff} hour${diff !== 1 ? 's' : ''} ${aheadOrBehind} of you!`;
+        const laterOrEarlier = diff > 0 ? 'later' : 'earlier';
+        const aheadOrBehind = diff > 0 ? 'ahead of' : 'behind';
+        message = `it's even ${laterOrEarlier} in nyc though, i'm ${hours} hour${hours !== 1 ? 's' : ''} ${aheadOrBehind} you!`;
       }
 
       setGreetingTime(timeOfDay);
@@ -61,195 +121,191 @@ const Home: NextPage = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // Typing animation effect for greeting
+  // Typing animation effect for greeting: "good evening... 晚上好"
   useEffect(() => {
     if (!greetingTime) return;
 
-    // Start with dots
-    setDisplayedGreeting('good ...');
+    const en = `good ${greetingTime}`;
+    const full = `${en}... ${chineseGreetings[greetingTime]}`;
 
-    // Delete dots one by one (500ms per dot)
-    const deleteDots = [
-      setTimeout(() => setDisplayedGreeting('good ..'), 500),
-      setTimeout(() => setDisplayedGreeting('good .'), 1000),
-      setTimeout(() => setDisplayedGreeting('good '), 1500),
-    ];
+    // Each frame is [text to show, ms to wait before showing it]: slow on the dots, then the hanzi
+    const frames: [string, number][] = [...full].map((char, i) => [
+      full.slice(0, i + 1),
+      i === 0 ? 300 : char === '.' ? 350 : i > en.length + 3 ? 250 : 110,
+    ]);
 
-    // Start typing the time of day after dots are deleted
-    let currentIndex = 0;
-    const startTypingDelay = setTimeout(() => {
-      const typingInterval = setInterval(() => {
-        if (currentIndex < greetingTime.length) {
-          setDisplayedGreeting('good ' + greetingTime.slice(0, currentIndex + 1));
-          currentIndex++;
-        } else {
-          clearInterval(typingInterval);
-        }
-      }, 300);
-    }, 1700); // Start after 1700ms (1500ms for dot deletion + 200ms buffer)
+    setDisplayedGreeting('');
+    setDisplayedTimeMessage('');
+    setGreetingDone(false);
 
-    return () => {
-      deleteDots.forEach(timeout => clearTimeout(timeout));
-      clearTimeout(startTypingDelay);
-    };
+    let elapsed = 600; // let the page fade in first
+    const timeouts = frames.map(([text, delay], index) => {
+      elapsed += delay;
+      return setTimeout(() => {
+        setDisplayedGreeting(text);
+        if (index === frames.length - 1) setGreetingDone(true);
+      }, elapsed);
+    });
+
+    return () => timeouts.forEach(timeout => clearTimeout(timeout));
   }, [greetingTime]);
 
-  // Typing animation effect for time message
+  // Typing animation for the fun facts, once the greeting is done: type one, hold, backspace it, type the next.
+  // "fun fact: " stays put, and the last fact stays on screen
   useEffect(() => {
-    if (!timeMessage) return;
+    if (!timeMessage || !greetingDone) return;
 
-    setDisplayedTimeMessage('');
-    let currentIndex = 0;
-    const fullMessage = 'fun fact: ' + timeMessage;
+    let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const sleep = (ms: number) => new Promise<void>((resolve) => { timeout = setTimeout(resolve, ms); });
 
-    // Start typing after greeting is done (1700ms for dots + greetingTime.length * 300ms + 200ms buffer)
-    const startDelay = 1700 + greetingTime.length * 300 + 200;
+    const prefix = funFactPrefix;
+    const facts = [timeMessage, ...funFacts, lastFunFact];
 
-    const delayTimeout = setTimeout(() => {
-      const typingInterval = setInterval(() => {
-        if (currentIndex < fullMessage.length) {
-          setDisplayedTimeMessage(fullMessage.slice(0, currentIndex + 1));
-          currentIndex++;
-        } else {
-          clearInterval(typingInterval);
+    (async () => {
+      setDisplayedTimeMessage('');
+      await sleep(400); // short pause after the greeting finishes
+
+      for (let i = 1; i <= prefix.length; i++) {
+        if (cancelled) return;
+        setDisplayedTimeMessage(prefix.slice(0, i));
+        await sleep(100);
+      }
+
+      for (const [index, fact] of facts.entries()) {
+        for (let i = 1; i <= fact.length; i++) {
+          if (cancelled) return;
+          setDisplayedTimeMessage(prefix + fact.slice(0, i));
+          await sleep(index === 0 ? 100 : 45);
         }
-      }, 100);
-    }, startDelay);
+        if (index === facts.length - 1) return;
 
-    return () => clearTimeout(delayTimeout);
-  }, [timeMessage, greetingTime]);
+        await sleep(2000 + fact.length * 40); // longer facts stay up longer
+        for (let i = fact.length - 1; i >= 0; i--) {
+          if (cancelled) return;
+          setDisplayedTimeMessage(prefix + fact.slice(0, i));
+          await sleep(15);
+        }
+        await sleep(400);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
+  }, [timeMessage, greetingDone]);
 
   return (
     <Layout
     title='Jason Kuang'
-    description='SWE @ Meta'
+    description='jason kuang. software engineer at meta in nyc, working on applied ai and post-training data for llms.'
     >
-      <div className='w-[80px] sm:w-[176px] flex flex-row-reverse items-center ml-72 rounded-xl'>
+      <div className='flex items-center justify-between gap-6'>
+        <ul className='flex flex-col gap-4 text-lg sm:text-xl'>
+          {links.map((link) => (
+            <li key={link.title}>
+              <a
+                className='flex w-fit items-center gap-2 lowercase tracking-wider transition-colors hover:text-accent'
+                href={link.href}
+                target={link.href.startsWith('mailto:') ? undefined : '_blank'}
+                rel='noreferrer'
+                onMouseEnter={() => setHoveredLink(link.title)}
+                onMouseLeave={() => setHoveredLink(null)}
+              >
+                {link.icon}
+                <span className={link.title === 'Email' ? `inline-block sm:w-[150px] ${hoveredLink === 'Email' ? 'text-[0.85rem]' : ''}` : ''}>
+                  {link.title === 'Email' && hoveredLink === 'Email' ? email : link.title}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
         <Image
-          sizes="30vw"
+          sizes="176px"
           priority
           src='/profile.jpg'
           alt="2020 photo of me"
-          height={176}
-          width={176}
-          className="rounded-xl"
+          height={704}
+          width={528}
+          className="w-28 sm:w-44 rounded-xl transition-[filter] duration-500 [filter:var(--photo-filter)]"
         />
-        <ul className='mr-16 flex flex-col text-xl gap-4 dark:text-white text-black'>
-        {links.slice(0, 4).map((link) => (
-          <li key={link.title}>
-            <a
-              className='link flex w-fit items-center gap-2 lowercase tracking-wider hover:opacity-100 hover:text-emerald-500'
-              href={link.href}
-              target='_blank'
-              rel='noreferrer'
-              onMouseEnter={() => setHoveredLink(link.title)}
-              onMouseLeave={() => setHoveredLink(null)}
-            >
-              {link.icon}
-              <span style={link.title === 'Email' ? { display: 'inline-block', width: '150px', fontSize: hoveredLink === 'Email' ? '0.85rem' : 'inherit' } : {}}>
-                {link.title === 'Email' && hoveredLink === 'Email' ? email : link.title}
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
       </div>
-  
 
-      <Section header={`${displayedGreeting}.`}>
-      <div className='flex flex-col gap-4 text-right lowercase pr-4 sm:pr-0'>
-          {displayedTimeMessage && (
-            <p className='text-xs opacity-70'>
+      <Section
+        header={
+          // Same trick as the fun facts: the finished greeting sits invisibly underneath so the heading never changes height.
+          // break-keep stops 晚上好 from splitting across lines
+          <span className='grid break-keep'>
+            <span aria-hidden className='invisible col-start-1 row-start-1'>
+              {greetingTime && `good ${greetingTime}... ${chineseGreetings[greetingTime]}`}<Cursor />
+            </span>
+            <span className='col-start-1 row-start-1'>
+              {displayedGreeting}
+              {!displayedTimeMessage && <Cursor />}
+            </span>
+          </span>
+        }
+      >
+        <div className='flex flex-col gap-4 lowercase'>
+          {/* Every fact is also laid out invisibly in the same grid cell, so the space always fits the longest one
+              at the current width and the bio never jumps. normal-case so "THAT" and "RUDE!" keep their caps */}
+          <p className='-mt-2 grid text-xs normal-case opacity-70'>
+            {[timeMessage, ...funFacts, lastFunFact].map((fact) => (
+              <span key={fact} aria-hidden className='invisible col-start-1 row-start-1'>
+                {funFactPrefix}{fact}<Cursor />
+              </span>
+            ))}
+            <span className='col-start-1 row-start-1'>
               {displayedTimeMessage}
-            </p>
-          )}
-          <p>
-            my name is jason kuang.<br></br>
-            i am a Software Engineer at <span style={{ color: '#0081FB' }}>meta</span> in nyc.<br></br>
+              {displayedTimeMessage && <Cursor />}
+            </span>
           </p>
           <p>
-            i work on business messaging, formerly on in-thread experiences and now on click to whatsapp ads.
+            my name is jason kuang <span className='whitespace-nowrap'>(<span lang='zh-CN' title='kuàng jiǒnghuī'>邝炯辉</span>).</span><br></br>
+            i am a software engineer at <span className='text-meta transition-colors'>meta</span> in nyc.
           </p>
           <p>
-            check out my resume and more from the above.<br></br>
+            i work on applied ai, specifically post-training data for llms.<br></br>
+            before that, i worked on business messaging, first on in-thread experiences and then on click to whatsapp ads.
+          </p>
+          <p>
+            check out my resume and more from the above.
           </p>
         </div>
       </Section>
 
-      <Section header='side projects.'>
-        <div className='flex flex-col gap-2 text-right lowercase pr-4 sm:pr-0'>
-          <div
-            className='cursor-pointer'
-            onClick={() => setExpandedProject(expandedProject === 'whatipaid' ? null : 'whatipaid')}
-          >
-            <div className='flex items-center justify-end gap-2'>
-              <span className='text-emerald-500 text-sm opacity-70'>
-                {expandedProject === 'whatipaid' ? <IoChevronUp /> : <IoChevronDown />}
-              </span>
+      <Section header='side project(s).'>
+        <ul className='flex flex-col gap-4 lowercase'>
+          {projects.map((project) => (
+            <li key={project.name}>
               <a
-                href='https://whatipaid.fyi'
+                href={project.href}
                 target='_blank'
                 rel='noreferrer'
-                className='link text-emerald-500 hover:opacity-100 hover:underline'
-                onClick={(e) => {
-                  // Allow link click on desktop, prevent on mobile when toggling
-                  if (window.innerWidth < 640 && expandedProject !== 'whatipaid') {
-                    e.preventDefault();
-                  }
-                }}
+                className='group flex w-fit items-center gap-3 text-accent'
               >
-                www.whatipaid.fyi <span className='font-normal'>↗</span>
+                <Image src={project.icon} alt='' width={128} height={128} className='size-8 rounded-[22%] transition-[filter] duration-500 [filter:var(--photo-filter)]' />
+                <span className='underline-offset-4 group-hover:underline'>
+                  {project.name} <span aria-hidden>↗</span>
+                </span>
               </a>
-            </div>
-            <p className={`max-h-0 overflow-hidden transition-all duration-1000 ${expandedProject === 'whatipaid' ? 'max-h-40 mt-1' : ''}`}>
-              crowdsourced platform for sharing real healthcare costs to bring transparency to elective medical procedure pricing.
-            </p>
-          </div>
-          <div
-            className='cursor-pointer'
-            onClick={() => setExpandedProject(expandedProject === 'valor' ? null : 'valor')}
-          >
-            <div className='flex items-center justify-end gap-2'>
-              <span className='text-emerald-500 text-sm opacity-70'>
-                {expandedProject === 'valor' ? <IoChevronUp /> : <IoChevronDown />}
-              </span>
-              <a
-                href='http://github.com/jason-kuang/Valor'
-                target='_blank'
-                rel='noreferrer'
-                className='link text-emerald-500 hover:opacity-100 hover:underline'
-                onClick={(e) => {
-                  // Allow link click on desktop, prevent on mobile when toggling
-                  if (window.innerWidth < 640 && expandedProject !== 'valor') {
-                    e.preventDefault();
-                  }
-                }}
-              >
-                valor <span className='font-normal'>↗</span>
-              </a>
-            </div>
-            <p className={`max-h-0 overflow-hidden transition-all duration-1000 ${expandedProject === 'valor' ? 'max-h-40 mt-1' : ''}`}>
-              discord bot for league of legends players tracking real-time match data and live leaderboards with self-updating champion stats.
-            </p>
-          </div>
-        </div>
+              <p className='mt-2 opacity-80'>{project.description}</p>
+              {project.extra}
+            </li>
+          ))}
+        </ul>
       </Section>
 
-      <Section header='currently.' headerClassName='!text-sm !text-left'>
-        <div className='flex flex-col gap-2 text-left lowercase text-xs opacity-80 pl-4 sm:pl-0'>
-          <div>
-            <div className='text-emerald-500'>learning:</div>
-            <div>programming w ai. figuring out if lasik is right for me. fujifilm colors. poker.</div>
-          </div>
-          <div>
-            <div className='text-emerald-500'>listening:</div>
-            <div>k-rnb. k-pop. edm.</div>
-          </div>
-          <div>
-            <div className='text-emerald-500'>playing:</div>
-            <div>valorant. league of legends (#t1win). arc raiders.</div>
-          </div>
-        </div>
+      <Section header='currently.'>
+        <dl className='grid gap-x-4 gap-y-1 text-sm lowercase sm:grid-cols-[auto_1fr] sm:gap-y-2'>
+          {currently.map(({ label, value }) => (
+            <Fragment key={label}>
+              <dt className='text-accent'>{label}:</dt>
+              <dd className='mb-2 opacity-80 sm:mb-0'>{value}</dd>
+            </Fragment>
+          ))}
+        </dl>
       </Section>
 
     </Layout>

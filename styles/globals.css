@@ -1,3 +1,97 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+@theme {
+  --font-*: initial;
+  --font-sans:
+    Jetbrains Mono, ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+    'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+
+  /* Provia (default) palette. Hex on purpose: hanzi-writer reads these and only accepts hex/rgb */
+  --color-bg: #121212;
+  --color-fg: #f5f5f5;
+  --color-accent: #00bb7f;
+  --color-meta: #0081fb;
+
+  --animate-blink: blink 1s step-end infinite;
+  --animate-shutter: shutter 0.35s ease-out forwards;
+
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes shutter {
+    from {
+      opacity: 0.6;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+}
+
+/* Film simulation themes, set on <html data-theme> by next-themes */
+@layer base {
+  :root {
+    --photo-filter: none;
+    color-scheme: dark;
+  }
+
+  /* Vivid and punchy */
+  [data-theme='velvia'] {
+    --color-bg: #0a0e1f;
+    --color-fg: #f4f4ff;
+    --color-accent: #ff4d9d;
+    --color-meta: #3b9bff;
+    --photo-filter: saturate(1.7) contrast(1.15);
+  }
+
+  /* Muted, documentary */
+  [data-theme='classic-chrome'] {
+    --color-bg: #e6e3dc;
+    --color-fg: #2b2b29;
+    --color-accent: #355f63;
+    --color-meta: #2f6fb0;
+    --photo-filter: saturate(0.65) contrast(1.1) sepia(0.12);
+    color-scheme: light;
+  }
+
+  /* Warm drugstore-print negative */
+  [data-theme='classic-neg'] {
+    --color-bg: #efe6d2;
+    --color-fg: #2e2620;
+    --color-accent: #b0412a;
+    --color-meta: #2d6aa3;
+    --photo-filter: sepia(0.3) saturate(1.25) hue-rotate(-8deg) contrast(1.05);
+    color-scheme: light;
+  }
+
+  /* Black and white, everything goes monochrome */
+  [data-theme='acros'] {
+    --color-bg: #f3f3f1;
+    --color-fg: #161616;
+    --color-accent: #5c5c5c;
+    --color-meta: #161616;
+    --photo-filter: grayscale(1) contrast(1.25);
+    color-scheme: light;
+  }
+
+  body {
+    @apply bg-bg text-fg antialiased;
+    transition:
+      background-color 0.4s,
+      color 0.4s;
+  }
+}
+
+@layer components {
+  /* 田字格: the square practice grid used for writing characters */
+  .tianzige {
+    --grid-line: color-mix(in srgb, var(--color-fg) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-fg) 22%, transparent);
+    background-image:
+      linear-gradient(to right, transparent calc(50% - 0.5px), var(--grid-line) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+      linear-gradient(to bottom, transparent calc(50% - 0.5px), var(--grid-line) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+  }
+}

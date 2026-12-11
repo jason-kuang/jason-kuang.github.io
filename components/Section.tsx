@@ -1,9 +1,9 @@
 import React from 'react';
 
-const Section = ({ header, children, headerClassName }: HomeSectionProps) => {
+const Section = ({ header, children }: HomeSectionProps) => {
   return (
-    <section className='flex flex-col gap-2'>
-      <h2 className={`text-xl text-emerald-500 font-large text-right lowercase tracking-wider ${headerClassName || ''}`}>
+    <section className='flex flex-col gap-3'>
+      <h2 className='text-xl text-accent lowercase tracking-wider'>
         {header}
       </h2>
       {children}
@@ -12,9 +12,8 @@ const Section = ({ header, children, headerClassName }: HomeSectionProps) => {
 };
 
 interface HomeSectionProps {
-  header: string;
+  header: React.ReactNode;
   children: React.ReactNode;
-  headerClassName?: string;
 }
 
 export default Section;
